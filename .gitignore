@@ -1,0 +1,24 @@
+# Secrets
+.env
+
+# Build artifacts
+bin/
+tmp/
+*.log
+
+# Frontend
+web/node_modules/
+web/dist/
+
+# OS / editor
+.DS_Store
+
+# Agent tooling must never be committed
+.opencode/
+.claude/
+.cursor/
+CLAUDE.md
+AGENTS.md
+
+# Local build outputs
+/api

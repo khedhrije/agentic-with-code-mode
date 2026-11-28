@@ -1,0 +1,12 @@
+.git
+.env
+.opencode
+.claude
+.cursor
+CLAUDE.md
+AGENTS.md
+bin
+tmp
+web/node_modules
+web/dist
+.DS_Store

@@ -1,0 +1,182 @@
+name: codemode
+
+services:
+  postgres:
+    image: postgres:17-alpine
+    environment:
+      POSTGRES_USER: codemode
+      POSTGRES_PASSWORD: codemode
+      POSTGRES_DB: codemode
+    ports:
+      - "5433:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U codemode -d codemode"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+    networks:
+      - backend
+
+  mcp-crm:
+    build:
+      context: .
+      dockerfile: deploy/mcp-server.Dockerfile
+    environment:
+      APP_ENV: dev
+      APP_LOG_LEVEL: info
+      APP_HTTP_PORT: "8082"
+      APP_MCP_PROFILE: crm
+      APP_DB_DSN: postgres://codemode:codemode@postgres:5432/codemode?sslmode=disable
+    ports:
+      - "8082:8082" # published for host-side inspection only
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8082/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks:
+      - backend
+
+  mcp-billing:
+    build:
+      context: .
+      dockerfile: deploy/mcp-server.Dockerfile
+    environment:
+      APP_ENV: dev
+      APP_LOG_LEVEL: info
+      APP_HTTP_PORT: "8083"
+      APP_MCP_PROFILE: billing
+      APP_DB_DSN: postgres://codemode:codemode@postgres:5432/codemode?sslmode=disable
+    ports:
+      - "8083:8083" # published for host-side inspection only
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8083/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks:
+      - backend
+
+  sandbox:
+    build:
+      context: .
+      dockerfile: deploy/sandbox.Dockerfile
+    environment:
+      APP_ENV: dev
+      APP_LOG_LEVEL: info
+      APP_HTTP_PORT: "8081"
+      APP_SANDBOX_CALLBACK_URL: http://api:8080
+      APP_SANDBOX_LIMITS_WALL_CLOCK: 5m
+      APP_SANDBOX_LIMITS_COMPUTE: 30s
+      APP_SANDBOX_LIMITS_MAX_TOOL_CALLS: "200"
+      APP_SANDBOX_LIMITS_MAX_CODE_BYTES: "65536"
+      APP_SANDBOX_LIMITS_MAX_DATA_BYTES: "16777216"
+      APP_SANDBOX_LIMITS_MAX_PARALLEL_CALLS: "8"
+    # Layer 2: the container is the security boundary.
+    user: "65534:65534"
+    read_only: true
+    tmpfs:
+      - /tmp:size=16m,noexec
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 256m
+    cpus: "0.5"
+    pids_limit: 64
+    restart: unless-stopped
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8081/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks:
+      - sandbox-net
+
+  api:
+    build:
+      context: .
+      dockerfile: deploy/api.Dockerfile
+    environment:
+      APP_ENV: dev
+      APP_LOG_LEVEL: info
+      APP_HTTP_PORT: "8080"
+      APP_HTTP_CORS_ORIGINS: http://localhost:5173,http://127.0.0.1:5173
+      APP_DB_DSN: postgres://codemode:codemode@postgres:5432/codemode?sslmode=disable
+      APP_LLM_API_KEY: ${APP_LLM_API_KEY:-}
+      APP_LLM_BASE_URL: ${APP_LLM_BASE_URL:-https://api.deepseek.com}
+      APP_LLM_MODEL: ${APP_LLM_MODEL:-deepseek-flash}
+      APP_GUARD_API_KEY: ${APP_GUARD_API_KEY:-}
+      APP_SANDBOX_URL: http://sandbox:8081
+      APP_SANDBOX_CALLBACK_URL: http://api:8080
+      APP_MCP_SERVERS: '[{"name":"crm","url":"http://mcp-crm:8082/mcp"},{"name":"billing","url":"http://mcp-billing:8083/mcp"}]'
+      APP_APPROVAL_TTL: 2m
+    ports:
+      - "8180:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      mcp-crm:
+        condition: service_healthy
+      mcp-billing:
+        condition: service_healthy
+      sandbox:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "wget -q -O /dev/null http://localhost:8080/healthz || exit 1"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    networks:
+      - frontend
+      - backend
+      - sandbox-net
+
+  # One-shot database seeder ("make seed").
+  seed:
+    profiles:
+      - seed
+    build:
+      context: .
+      dockerfile: deploy/seed.Dockerfile
+    environment:
+      APP_ENV: dev
+      APP_LOG_LEVEL: info
+      APP_DB_DSN: postgres://codemode:codemode@postgres:5432/codemode?sslmode=disable
+    depends_on:
+      postgres:
+        condition: service_healthy
+    networks:
+      - backend
+
+  # The web service is activated from the frontend step ("make up-web").
+  web:
+    profiles:
+      - web
+    build:
+      context: ./web
+    environment:
+      VITE_API_BASE_URL: http://localhost:8180
+    ports:
+      - "5173:5173"
+    networks:
+      - frontend
+
+volumes:
+  pgdata:
+
+networks:
+  frontend: {}
+  backend: {}
+  # The sandbox's only network: internal, no outbound Internet access.
+  # api is the sole peer reachable from here.
+  sandbox-net:
+    internal: true
