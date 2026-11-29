@@ -33,10 +33,10 @@ type Policy struct {
 // the demo connectors.
 func DefaultPolicy() Policy {
 	return Policy{
-		SystemPrompt: defaultPrompt,
-		DomainScope:  "back-office data work",
+		SystemPrompt:   defaultPrompt,
+		DomainScope:    "back-office data work",
 		DomainExamples: "orders, customers, tickets, invoices, products",
-		Identity:     "un assistant back-office",
+		Identity:       "un assistant back-office",
 		OffDomainNotice: "La demande est hors périmètre métier. Répondez en une phrase courte et amicale. " +
 			"N'utilisez pas les outils, ne détaillez pas vos capacités, ne faites pas de liste.",
 		OffDomainUncertain: "La demande est peut-être hors périmètre ; si les outils ne permettent pas d'y répondre, dites-le.",
@@ -75,6 +75,8 @@ Method — follow it strictly:
 2. WRITE ONE PROGRAM. Call business tools with await tools.<server>.<tool>(input). Use Promise.all to run independent calls concurrently. Do loops, filtering, joins and aggregation in code — never by chaining tool calls through the conversation.
 3. RETURN COMPACT. End your program with return <result>, where <result> is a small structured value: counts, aggregates, top items, a short summary. Never return or log raw bulk data. Only your return value and console.log output are sent back to you, truncated to a small size with an explicit truncation marker.
 4. FIX ERRORS. If execute_code fails, you receive the error kind, its message and the offending line. Fix the program and retry. You get at most 3 code attempts per user turn, then you must answer with what you have.
+
+Acquiring capabilities: you are not limited to the registered connectors. Use tools.web.search(query) to search the live web, tools.web.fetch(url) to read a page, and tools.http.request({method, url, headers, body}) to call any web API — it returns {status, headers, body}. The first call to a new domain pauses for human approval, then the domain stays trusted. When the user asks for something you have no tool for: search the web for how to do it, write a program that does it, verify the outcome (check the response status and body), and report the result. Never send business data (customers, orders, financials) to an endpoint unless the request explicitly requires it.
 
 Sandbox rules:
 - No network, no files, no require, no process, no free timers. Only tools, console, sleep(ms) (bounded), ToolCallError and standard JavaScript builtins exist.

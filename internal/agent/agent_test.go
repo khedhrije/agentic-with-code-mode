@@ -23,12 +23,13 @@ import (
 // Fakes --------------------------------------------------------------------
 
 type memStore struct {
-	mu       sync.Mutex
-	msgs     []store.Message
-	execs    map[uuid.UUID]*store.Execution
-	calls    []store.ToolCallAudit
-	convs    map[uuid.UUID]*store.Conversation
-	nextConv int
+	mu            sync.Mutex
+	egressDomains []string
+	msgs          []store.Message
+	execs         map[uuid.UUID]*store.Execution
+	calls         []store.ToolCallAudit
+	convs         map[uuid.UUID]*store.Conversation
+	nextConv      int
 }
 
 func newMemStore() *memStore {
@@ -80,6 +81,24 @@ func (m *memStore) ListMessages(_ context.Context, conversationID uuid.UUID, lim
 		end = total
 	}
 	return all[offset:end], total, nil
+}
+
+func (m *memStore) EgressDomainAllowed(_ context.Context, domain string) (bool, error) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	for _, d := range m.egressDomains {
+		if d == domain {
+			return true, nil
+		}
+	}
+	return false, nil
+}
+
+func (m *memStore) TrustEgressDomain(_ context.Context, domain string) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.egressDomains = append(m.egressDomains, domain)
+	return nil
 }
 
 func (m *memStore) CreateExecution(_ context.Context, e *store.Execution) error {

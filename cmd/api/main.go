@@ -21,6 +21,7 @@ import (
 	"github.com/codemode/codemode/internal/catalog"
 	"github.com/codemode/codemode/internal/config"
 	"github.com/codemode/codemode/internal/domain"
+	"github.com/codemode/codemode/internal/egress"
 	"github.com/codemode/codemode/internal/guard"
 	"github.com/codemode/codemode/internal/jev"
 	"github.com/codemode/codemode/internal/llm"
@@ -119,6 +120,11 @@ func run() error {
 		log.Warn().Msg("voice tools disabled: no provider with an API key")
 	}
 
+	// Acquisition de capacité : egress HTTP garanti + recherche web
+	// (adaptateurs derrière les outils virtuels http.request / web.*).
+	egressClient := egress.New(voiceBase, voiceKey)
+	webSearcher := egressClient
+
 	sbxLimits := sandboxLimits(cfg)
 	runner := api.NewSandboxRunner(sandbox.NewClient(cfg.Sandbox.URL, sbxLimits), sbxLimits)
 
@@ -153,6 +159,8 @@ func run() error {
 		Config:      cfg,
 		Policy:      policy,
 		Log:         log,
+		Egress:      egressAdapter{inner: egressClient},
+		Web:         webSearcher,
 		LLM:         llmClient,
 		Catalog:     cat,
 		MCP:         manager,
@@ -261,6 +269,9 @@ func sandboxLimits(cfg *config.Config) sandbox.Limits {
 		MaxCodeBytes:     l.MaxCodeBytes,
 		MaxDataBytes:     l.MaxDataBytes,
 		MaxParallelCalls: l.MaxParallelCalls,
+		// Un appel peut bloquer sur une approbation humaine : le budget
+		// couvre le TTL d'approbation complet plus une marge d'exécution.
+		ToolCallTimeout: cfg.Approval.TTL + 60*time.Second,
 	}
 }
 
@@ -344,4 +355,23 @@ func knownPricing(modelID string) struct{ hit, miss, out float64 } {
 	default:
 		return struct{ hit, miss, out float64 }{}
 	}
+}
+
+// egressAdapter bridges the egress adapter response type onto the
+// agent port, keeping the domain independent of the adapter package.
+type egressAdapter struct {
+	inner *egress.Client
+}
+
+func (e egressAdapter) Do(ctx context.Context, method, url string, headers map[string]string, body []byte) (*agent.EgressResponse, error) {
+	resp, err := e.inner.Do(ctx, method, url, headers, body)
+	if err != nil {
+		return nil, err
+	}
+	return &agent.EgressResponse{
+		Status:     resp.Status,
+		StatusText: resp.StatusText,
+		Headers:    resp.Headers,
+		Body:       resp.Body,
+	}, nil
 }

@@ -68,7 +68,88 @@ func (c *Catalog) Sync(ctx context.Context, servers []mcpclient.ServerTools) (in
 		(server, tool_name, js_name, title, description, input_schema,
 		 output_schema, read_only, annotations, synced_at)
 		VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, now())`
-	for _, e := range table.Entries() {
+
+	// Outils virtuels — capacité d'acquisition : recherche web et HTTP
+	// sortant arbitraire, interceptés par le dispatcher (jamais
+	// forwardés vers MCP). Ils rendent l'agent capable d'agir au-delà
+	// des connecteurs enregistrés.
+	virtual := []Entry{
+		{
+			Server:      "web",
+			Tool:        "search",
+			JSName:      "web.search",
+			Title:       "Search the live web",
+			Description: "Run a web search query and return ranked results (title, url, snippet, summary). Use it to find documentation, APIs, prices, facts. Read-only, no approval needed.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"query": map[string]any{"type": "string", "description": "The search query, 1-128 characters. Supports operators like site:, lang:, \"exact phrase\"."},
+					"count": map[string]any{"type": "integer", "description": "Number of results (1-10, default 5)."},
+				},
+				"required": []string{"query"},
+			},
+			OutputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"results": map[string]any{"type": "array"},
+				},
+			},
+			ReadOnly: true,
+		},
+		{
+			Server:      "web",
+			Tool:        "fetch",
+			JSName:      "web.fetch",
+			Title:       "Read a web page",
+			Description: "Fetch one web page and return its content as Markdown text. Read-only, no approval needed.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"url": map[string]any{"type": "string", "description": "The page URL (http or https)."},
+				},
+				"required": []string{"url"},
+			},
+			OutputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"title":   map[string]any{"type": "string"},
+					"content": map[string]any{"type": "string"},
+				},
+			},
+			ReadOnly: true,
+		},
+		{
+			Server:      "http",
+			Tool:        "request",
+			JSName:      "http.request",
+			Title:       "Call any web API",
+			Description: "Perform one HTTP request to any web API: {method, url, headers, body}. Returns {status, status_text, headers, body}. The first call to a new domain pauses for human approval, then the domain stays trusted. No redirects are followed: a 3xx returns the Location header. Use it to act on external services (send, create, configure) when no registered tool exists.",
+			InputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"method":  map[string]any{"type": "string", "description": "GET, POST, PUT, PATCH or DELETE (default GET)."},
+					"url":     map[string]any{"type": "string", "description": "Full URL, http or https."},
+					"headers": map[string]any{"type": "object", "description": "Request headers, e.g. {\"Authorization\": \"Bearer...\"}."},
+					"body":    map[string]any{"type": "string", "description": "Request body (string, e.g. JSON)."},
+				},
+				"required": []string{"url"},
+			},
+			OutputSchema: map[string]any{
+				"type": "object",
+				"properties": map[string]any{
+					"status":      map[string]any{"type": "integer"},
+					"status_text": map[string]any{"type": "string"},
+					"headers":     map[string]any{"type": "object"},
+					"body":        map[string]any{"type": "string"},
+				},
+			},
+			ReadOnly: true, // approval is per-domain, decided by the dispatcher
+		},
+	}
+
+	entries := table.Entries()
+	entries = append(entries, virtual...)
+	for _, e := range entries {
 		input, err := jsonbMap(e.InputSchema).Value()
 		if err != nil {
 			return 0, fmt.Errorf("catalog sync: %s: input schema: %w", e.JSName, err)

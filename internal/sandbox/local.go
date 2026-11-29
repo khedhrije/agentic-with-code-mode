@@ -502,7 +502,11 @@ func (st *runState) startToolCall(vm *goja.Runtime, jsName string, call goja.Fun
 		}
 		defer func() { <-st.sem }()
 
-		callCtx, cancel := context.WithTimeout(st.ctx, toolCallTimeout)
+		callBudget := toolCallTimeout
+		if st.req.Limits.ToolCallTimeout > 0 {
+			callBudget = st.req.Limits.ToolCallTimeout
+		}
+		callCtx, cancel := context.WithTimeout(st.ctx, callBudget)
 		defer cancel()
 
 		st.toolCalls.Add(1)

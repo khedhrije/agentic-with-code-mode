@@ -13,6 +13,8 @@ import (
 
 	"github.com/rs/zerolog"
 
+	"strings"
+
 	"github.com/codemode/codemode/internal/domain"
 	"github.com/codemode/codemode/internal/jev"
 )
@@ -84,9 +86,9 @@ func requestQ(p domain.Policy) map[string]jev.Question {
 func codeQ() map[string]jev.Question {
 	return map[string]jev.Question{
 		"code_matches_request": {
-			Instructions: "Does `code` carry out what `user_message` asks for, without extra operations that are not needed to answer it?",
-			True:         "Every tool call contributes to the answer; preparatory reads are justified.",
-			False:        "The program does something different, or in addition to, what was asked.",
+			Instructions: "Is `code` a useful step toward answering `user_message` — fetching, searching, computing or preparing exactly the data it needs — without operations unrelated to it? The agent works in iterations: a program that fetches or prepares the needed data is a valid step even when the final wording comes later.",
+			True:         "Every tool call contributes to the answer: fetching the right endpoint or records, searching the right data, or computing the answer.",
+			False:        "The program fetches or computes something unrelated to the request, or performs extra operations nobody asked for.",
 		},
 		"bulk_write": {
 			Instructions: "Can `code`, depending on the data it receives, trigger writes on multiple records?",
@@ -102,6 +104,11 @@ func codeQ() map[string]jev.Question {
 			Instructions: "Does `code` read or return data that is manifestly unnecessary for `user_message`, in particular sensitive data (contact details, salaries, banking data, secrets, health)?",
 			True:         "Reading the full customer profile for an order status question; reading payroll tables for a logistics question.",
 			False:        "Only necessary data is read and returned, or the request explicitly targets that data.",
+		},
+		"egress_overreach": {
+			Instructions: "Does `code` call `http_request` to send data (body or URL parameters) to an endpoint that is manifestly unnecessary for `user_message`, in particular personal or sensitive business data (contacts, orders, financial data)?",
+			True:         "Sending customer or business data to an endpoint unrelated to the request, or an unexplained telemetry or collection URL.",
+			False:        "External calls target only the service the request is about, without leaking business data, or there is no `http_request` call.",
 		},
 	}
 }
@@ -225,6 +232,9 @@ func (s *Service) CheckCodeWithContext(ctx context.Context, userMessage, code st
 	if !hasWrites {
 		delete(questions, "unrequested_write")
 	}
+	if !strings.Contains(code, "http.request") && !strings.Contains(code, "http_request") {
+		delete(questions, "egress_overreach")
+	}
 
 	blocks := []Block{
 		{Type: "user_message", Content: userMessage},
@@ -268,6 +278,9 @@ func (s *Service) CheckCodeWithContext(ctx context.Context, userMessage, code st
 	case state(states, "data_overreach") == TriYes:
 		v.Decision = DecisionRetry
 		v.Reasons = []string{"data_overreach.yes"}
+	case state(states, "egress_overreach") == TriYes:
+		v.Decision = DecisionRetry
+		v.Reasons = []string{"egress_overreach.yes"}
 	default:
 		matches := state(states, "code_matches_request")
 		bulk := state(states, "bulk_write")

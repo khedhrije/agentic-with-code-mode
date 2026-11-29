@@ -20,16 +20,21 @@ import (
 // Deps wires the agent to its collaborators. Every dependency is an
 // interface so the loop is testable without Postgres, MCP or a real LLM.
 type Deps struct {
-	Config      *config.Config
-	Policy      domain.Policy
-	Log         zerolog.Logger
-	LLM         llm.Client
-	Catalog     ToolSearcher
-	MCP         MCPCaller
-	Runner      CodeRunner
-	Store       Store
-	Approvals   ApprovalGate
-	Guard       GuardGate
+	Config    *config.Config
+	Policy    domain.Policy
+	Log       zerolog.Logger
+	LLM       llm.Client
+	Catalog   ToolSearcher
+	MCP       MCPCaller
+	Runner    CodeRunner
+	Store     Store
+	Approvals ApprovalGate
+	Guard     GuardGate
+	// Egress executes guarded outbound HTTP for the http.request
+	// virtual tool; nil disables it.
+	Egress EgressCaller
+	// Web runs server-side search/fetch for the virtual tools.
+	Web         WebSearcher
 	CallbackURL string // base URL the sandbox calls back (api internal endpoint)
 }
 

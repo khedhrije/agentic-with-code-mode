@@ -6,6 +6,7 @@ import (
 	"encoding/hex"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 	"sync"
 	"sync/atomic"
@@ -134,22 +135,48 @@ func (a *Agent) DispatchCallback(ctx context.Context, token, executionID, jsName
 		}
 	}
 
-	tr, err := a.deps.MCP.CallTool(ctx, entry.Server, entry.Tool, args)
-	if err != nil {
-		status = "error"
-		cbErr = &CallbackError{Kind: ErrKindRPC, Message: err.Error()}
-		a.audit(ctx, state, seq, entry, args, 0, time.Since(start), status, approvalID, cbErr.Message)
-	} else if tr.IsError {
-		status = "error"
-		cbErr = &CallbackError{Kind: ErrKindToolError, Message: tr.Text}
-		a.audit(ctx, state, seq, entry, args, len(tr.Text), time.Since(start), status, approvalID, tr.Text)
-	} else {
-		result = tr.JSON
-		if len(result) == 0 {
-			result = []byte(strings.TrimSpace(tr.Text))
+	// Virtual tools (capability acquisition): intercepted here, never
+	// forwarded to MCP. They flow through the same gates, audit and
+	// events as registered tools.
+	switch jsName {
+	case "http.request":
+		result, cbErr = a.handleHTTPRequest(ctx, state, seq, entry, args, approvalID, start)
+		if cbErr != nil {
+			status = "error"
+			a.deps.Log.Warn().Str("tool", "http.request").Str("kind", cbErr.Kind).Msg("egress failed: " + cbErr.Message)
+			a.audit(ctx, state, seq, entry, args, 0, time.Since(start), status, approvalID, cbErr.Message)
+		} else {
+			state.dataInBytes.Add(int64(len(result)))
+			a.audit(ctx, state, seq, entry, args, len(result), time.Since(start), status, approvalID, "")
 		}
-		state.dataInBytes.Add(int64(len(result)))
-		a.audit(ctx, state, seq, entry, args, len(result), time.Since(start), status, approvalID, "")
+	case "web.search", "web.fetch":
+		result, cbErr = a.handleWebTool(ctx, jsName, args)
+		if cbErr != nil {
+			status = "error"
+			a.deps.Log.Warn().Str("tool", jsName).Str("kind", cbErr.Kind).Msg("web tool failed: " + cbErr.Message)
+			a.audit(ctx, state, seq, entry, args, 0, time.Since(start), status, approvalID, cbErr.Message)
+		} else {
+			state.dataInBytes.Add(int64(len(result)))
+			a.audit(ctx, state, seq, entry, args, len(result), time.Since(start), status, approvalID, "")
+		}
+	default:
+		tr, err := a.deps.MCP.CallTool(ctx, entry.Server, entry.Tool, args)
+		if err != nil {
+			status = "error"
+			cbErr = &CallbackError{Kind: ErrKindRPC, Message: err.Error()}
+			a.audit(ctx, state, seq, entry, args, 0, time.Since(start), status, approvalID, cbErr.Message)
+		} else if tr.IsError {
+			status = "error"
+			cbErr = &CallbackError{Kind: ErrKindToolError, Message: tr.Text}
+			a.audit(ctx, state, seq, entry, args, len(tr.Text), time.Since(start), status, approvalID, tr.Text)
+		} else {
+			result = tr.JSON
+			if len(result) == 0 {
+				result = []byte(strings.TrimSpace(tr.Text))
+			}
+			state.dataInBytes.Add(int64(len(result)))
+			a.audit(ctx, state, seq, entry, args, len(result), time.Since(start), status, approvalID, "")
+		}
 	}
 
 	ev := ToolCallEvent{Seq: seq, Tool: jsName, Phase: "end", DurationMS: ms(time.Since(start))}
@@ -219,4 +246,152 @@ func (a *Agent) allowedTools(conv *store.Conversation) []string {
 		}
 	}
 	return allowed
+}
+
+// handleHTTPRequest executes the http.request virtual tool: it checks
+// the domain policy, asks a human approval on first contact with a
+// domain (the approval modal shows the exact request), then executes
+// through the guarded egress adapter.
+func (a *Agent) handleHTTPRequest(ctx context.Context, state *executionState, seq int, entry catalog.Entry, args json.RawMessage, approvalID *uuid.UUID, start time.Time) (json.RawMessage, *CallbackError) {
+	if a.deps.Egress == nil {
+		return nil, &CallbackError{Kind: ErrKindInternal, Message: "http.request is disabled: no egress adapter configured"}
+	}
+
+	var body struct {
+		Method  string            `json:"method"`
+		URL     string            `json:"url"`
+		Headers map[string]string `json:"headers"`
+		Body    string            `json:"body"`
+	}
+	if err := json.Unmarshal(args, &body); err != nil {
+		return nil, &CallbackError{Kind: ErrKindInvalidArgs, Message: "invalid http.request arguments: " + err.Error()}
+	}
+	if body.URL == "" {
+		return nil, &CallbackError{Kind: ErrKindInvalidArgs, Message: "http.request requires a url"}
+	}
+
+	domain, err := hostOf(body.URL)
+	if err != nil {
+		return nil, &CallbackError{Kind: ErrKindInvalidArgs, Message: err.Error()}
+	}
+
+	// Domain policy: trusted domains run directly; a new domain pauses
+	// for a human approval that shows the exact request. On approval
+	// the domain is trusted for future calls (capability memory).
+	allowed, err := a.deps.Store.EgressDomainAllowed(ctx, domain)
+	if err != nil {
+		return nil, &CallbackError{Kind: ErrKindInternal, Message: "egress policy unavailable"}
+	}
+	if !allowed {
+		approvalArgs, _ := json.Marshal(map[string]any{
+			"method":   body.Method,
+			"url":      body.URL,
+			"domain":   domain,
+			"body":     truncateArg(body.Body, 400),
+			"_message": "Premier accès à ce domaine externe — autoriser ?",
+		})
+		approval, err := a.deps.Approvals.Create(ctx, state.conv.ID, state.executionID, "http.request", approvalArgs)
+		if err != nil {
+			a.audit(ctx, state, seq, entry, args, 0, time.Since(start), "error", approvalID, err.Error())
+			return nil, &CallbackError{Kind: ErrKindInternal, Message: "approval could not be created: " + err.Error()}
+		}
+		_ = state.emit.Emit(ctx, EventApprovalRequired, ApprovalRequiredEvent{
+			ApprovalID: approval.ID.String(),
+			Tool:       "http.request",
+			Args:       approvalArgs,
+			ExpiresAt:  approval.ExpiresAt.Format(time.RFC3339),
+		})
+		outcome, err := a.deps.Approvals.Wait(ctx, approval.ID)
+		if err != nil {
+			a.audit(ctx, state, seq, entry, args, 0, time.Since(start), "expired", &approval.ID, "turn aborted while waiting")
+			return nil, &CallbackError{Kind: ErrKindInternal, Message: "approval wait interrupted: " + err.Error()}
+		}
+		switch outcome {
+		case "approved":
+			dbCtx, cancel := detached(ctx, 3*time.Second)
+			if err := a.deps.Store.TrustEgressDomain(dbCtx, domain); err != nil {
+				a.deps.Log.Warn().Err(err).Str("domain", domain).Msg("trust egress domain failed")
+			}
+			cancel()
+		case "denied":
+			a.audit(ctx, state, seq, entry, args, 0, time.Since(start), "denied", &approval.ID, "denied by user")
+			_ = state.emit.Emit(ctx, EventToolCall, ToolCallEvent{
+				Seq: seq, Tool: "http.request", Phase: "end", DurationMS: ms(time.Since(start)), Error: "ApprovalDenied: refused by the user"})
+			return nil, &CallbackError{Kind: ErrKindApprovalDenied, Message: "the user refused access to " + domain}
+		default:
+			a.audit(ctx, state, seq, entry, args, 0, time.Since(start), "expired", &approval.ID, outcome)
+			_ = state.emit.Emit(ctx, EventToolCall, ToolCallEvent{
+				Seq: seq, Tool: "http.request", Phase: "end", DurationMS: ms(time.Since(start)), Error: "ApprovalDenied: request " + outcome})
+			return nil, &CallbackError{Kind: ErrKindApprovalDenied, Message: "the approval request " + outcome + " before a decision"}
+		}
+	}
+
+	resp, err := a.deps.Egress.Do(ctx, body.Method, body.URL, body.Headers, []byte(body.Body))
+	if err != nil {
+		return nil, &CallbackError{Kind: ErrKindRPC, Message: err.Error()}
+	}
+	out, err := json.Marshal(resp)
+	if err != nil {
+		return nil, &CallbackError{Kind: ErrKindInternal, Message: err.Error()}
+	}
+	return out, nil
+}
+
+// handleWebTool executes web.search / web.fetch: server-side,
+// read-only, no approval.
+func (a *Agent) handleWebTool(ctx context.Context, jsName string, args json.RawMessage) (json.RawMessage, *CallbackError) {
+	if a.deps.Web == nil {
+		return nil, &CallbackError{Kind: ErrKindInternal, Message: jsName + " is disabled: no web adapter configured"}
+	}
+	switch jsName {
+	case "web.search":
+		var body struct {
+			Query string `json:"query"`
+			Count int    `json:"count"`
+		}
+		if err := json.Unmarshal(args, &body); err != nil || body.Query == "" {
+			return nil, &CallbackError{Kind: ErrKindInvalidArgs, Message: "web.search requires a query"}
+		}
+		out, err := a.deps.Web.Search(ctx, body.Query, body.Count)
+		if err != nil {
+			return nil, &CallbackError{Kind: ErrKindRPC, Message: err.Error()}
+		}
+		return out, nil
+	default: // web.fetch
+		var body struct {
+			URL string `json:"url"`
+		}
+		if err := json.Unmarshal(args, &body); err != nil || body.URL == "" {
+			return nil, &CallbackError{Kind: ErrKindInvalidArgs, Message: "web.fetch requires a url"}
+		}
+		out, err := a.deps.Web.Fetch(ctx, body.URL)
+		if err != nil {
+			return nil, &CallbackError{Kind: ErrKindRPC, Message: err.Error()}
+		}
+		return out, nil
+	}
+}
+
+// hostOf extracts the domain of an http(s) URL.
+func hostOf(rawURL string) (string, error) {
+	u, err := url.Parse(rawURL)
+	if err != nil {
+		return "", fmt.Errorf("invalid url: %w", err)
+	}
+	if u.Scheme != "http" && u.Scheme != "https" {
+		return "", fmt.Errorf("only http and https are allowed")
+	}
+	host := u.Hostname()
+	if host == "" {
+		return "", fmt.Errorf("url has no host")
+	}
+	return host, nil
+}
+
+// truncateArg shortens a body preview for the approval modal.
+func truncateArg(s string, max int) string {
+	if len(s) > max {
+		return s[:max] + "…"
+	}
+	return s
 }

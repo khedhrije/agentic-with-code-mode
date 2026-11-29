@@ -78,16 +78,21 @@ type Limits struct {
 	MaxCodeBytes     int
 	MaxParallelCalls int
 	MaxDataBytes     int64
+	// ToolCallTimeout bounds ONE tool call round trip. It must cover
+	// the human approval wait (the callback blocks until decided), so
+	// the api sizes it from the approval TTL. Zero falls back to 60s.
+	ToolCallTimeout time.Duration
 }
 
 // wireLimits is the JSON form: durations travel as milliseconds.
 type wireLimits struct {
-	WallClockMS      int64 `json:"wall_clock_ms"`
-	ComputeMS        int64 `json:"compute_ms"`
-	MaxToolCalls     int   `json:"max_tool_calls"`
-	MaxCodeBytes     int   `json:"max_code_bytes"`
-	MaxParallelCalls int   `json:"max_parallel_calls"`
-	MaxDataBytes     int64 `json:"max_data_bytes"`
+	WallClockMS       int64 `json:"wall_clock_ms"`
+	ComputeMS         int64 `json:"compute_ms"`
+	MaxToolCalls      int   `json:"max_tool_calls"`
+	MaxCodeBytes      int   `json:"max_code_bytes"`
+	MaxParallelCalls  int   `json:"max_parallel_calls"`
+	MaxDataBytes      int64 `json:"max_data_bytes"`
+	ToolCallTimeoutMS int64 `json:"tool_call_timeout_ms"`
 }
 
 // MarshalJSON encodes durations as milliseconds.
@@ -115,6 +120,7 @@ func (l *Limits) UnmarshalJSON(data []byte) error {
 		MaxCodeBytes:     w.MaxCodeBytes,
 		MaxParallelCalls: w.MaxParallelCalls,
 		MaxDataBytes:     w.MaxDataBytes,
+		ToolCallTimeout:  time.Duration(w.ToolCallTimeoutMS) * time.Millisecond,
 	}
 	return nil
 }

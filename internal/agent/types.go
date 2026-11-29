@@ -83,6 +83,9 @@ type CodeResult struct {
 type Store interface {
 	GetConversation(ctx context.Context, id uuid.UUID) (*store.Conversation, error)
 	CreateMessage(ctx context.Context, m *store.Message) error
+	// Egress domain policy for the http.request virtual tool.
+	EgressDomainAllowed(ctx context.Context, domain string) (bool, error)
+	TrustEgressDomain(ctx context.Context, domain string) error
 	ListMessages(ctx context.Context, conversationID uuid.UUID, limit, offset int) ([]store.Message, int, error)
 	CreateExecution(ctx context.Context, e *store.Execution) error
 	FinishExecution(ctx context.Context, o *store.ExecutionOutcome) error
@@ -100,6 +103,28 @@ type ToolSearcher interface {
 // MCPCaller dispatches one MCP tool call.
 type MCPCaller interface {
 	CallTool(ctx context.Context, server, tool string, args json.RawMessage) (*mcpclient.ToolResult, error)
+}
+
+// EgressResponse is the guarded HTTP result handed to the sandbox.
+type EgressResponse struct {
+	Status     int               `json:"status"`
+	StatusText string            `json:"status_text"`
+	Headers    map[string]string `json:"headers"`
+	Body       string            `json:"body"`
+}
+
+// EgressCaller performs one guarded outbound HTTP request. The
+// implementation enforces SSRF protection and size limits; the domain
+// policy and approvals are decided by the dispatcher.
+type EgressCaller interface {
+	Do(ctx context.Context, method, url string, headers map[string]string, body []byte) (*EgressResponse, error)
+}
+
+// WebSearcher is the server-side web capability: search queries and
+// page fetches, returned as raw JSON.
+type WebSearcher interface {
+	Search(ctx context.Context, query string, count int) (json.RawMessage, error)
+	Fetch(ctx context.Context, url string) (json.RawMessage, error)
 }
 
 // ApprovalGate is the human-validation surface.
@@ -244,6 +269,7 @@ const (
 // Tool call kinds for CallbackError.
 const (
 	ErrKindUnknownTool    = "unknown-tool"
+	ErrKindInvalidArgs    = "invalid-args"
 	ErrKindNotAllowed     = "not-allowed"
 	ErrKindToolError      = "tool-error"
 	ErrKindApprovalDenied = "ApprovalDenied"
