@@ -51,11 +51,19 @@ export function useUpdateVoiceSettings() {
 }
 
 /** Synthétise un texte en audio (wav) et retourne l'URL d'objet. */
-export async function synthesizeSpeech(text: string, voiceId?: string): Promise<string> {
+export async function synthesizeSpeech(
+  text: string,
+  voiceId?: string,
+  conversationId?: string,
+): Promise<string> {
   const response = await fetch(apiUrl("/api/voice/tts"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text, voice_id: voiceId }),
+    body: JSON.stringify({
+      text,
+      voice_id: voiceId,
+      ...(conversationId !== undefined ? { conversation_id: conversationId } : {}),
+    }),
   });
   if (!response.ok) {
     let message = "synthèse échouée";
@@ -75,10 +83,14 @@ export interface TranscriptionResult {
 }
 
 /** Transcrit un enregistrement (converti en WAV 16 bits mono). */
-export async function transcribeAudio(recorded: Blob): Promise<TranscriptionResult> {
+export async function transcribeAudio(
+  recorded: Blob,
+  conversationId?: string,
+): Promise<TranscriptionResult> {
   const wav = await toWavMono16(recorded);
   const form = new FormData();
   form.append("file", wav, "speech.wav");
+  if (conversationId !== undefined) form.append("conversation_id", conversationId);
   const response = await fetch(apiUrl("/api/voice/asr"), { method: "POST", body: form });
   if (!response.ok) {
     let message = "transcription échouée";

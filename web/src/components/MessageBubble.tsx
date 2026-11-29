@@ -7,7 +7,7 @@ import { HowIDidItPanel } from "./HowIDidItPanel";
 /** Message terminé : question de l'utilisateur ou réponse de l'assistant. */
 /** Message du fil : question utilisateur ou réponse assistant (avec
  *  lecture vocale via TTS). */
-export function MessageBubble({ message }: { message: DisplayMessage }) {
+export function MessageBubble({ message, conversationId }: { message: DisplayMessage; conversationId?: string }) {
   if (message.role === "user") {
     return (
       <div className="cp-msg cp-msg-user">
@@ -36,7 +36,7 @@ export function MessageBubble({ message }: { message: DisplayMessage }) {
       <div className="cp-msg-main">
         <div className="cp-msg-head">
           <span className="cp-msg-name">Assistant</span>
-          <SpeakButton text={message.content} />
+          <SpeakButton text={message.content} conversationId={conversationId} />
         </div>
         <div className="cp-msg-body">
           {message.errorMessage !== undefined && (
@@ -62,7 +62,7 @@ export function MessageBubble({ message }: { message: DisplayMessage }) {
 
 /** Bouton lecture : synthétise la réponse (TTS) et la joue. Le second
  *  clic arrête. L'URL d'objet est révoquée à l'arrêt. */
-function SpeakButton({ text }: { text: string }) {
+function SpeakButton({ text, conversationId }: { text: string; conversationId?: string }) {
   const [state, setState] = useState<"idle" | "loading" | "playing">("idle");
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const urlRef = useRef<string | null>(null);
@@ -87,7 +87,7 @@ function SpeakButton({ text }: { text: string }) {
     if (text.trim() === "") return;
     setState("loading");
     try {
-      const url = await synthesizeSpeech(text);
+      const url = await synthesizeSpeech(text, undefined, conversationId);
       urlRef.current = url;
       const audio = new Audio(url);
       audioRef.current = audio;

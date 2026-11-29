@@ -87,6 +87,7 @@ func (s *Server) Router() *gin.Engine {
 		api.POST("/approvals/:id", s.handleDecideApproval)
 
 		api.GET("/llm/models", s.handleListLLMModels)
+		api.GET("/usage", s.handleGetUsage)
 
 		admin := api.Group("/admin")
 		{

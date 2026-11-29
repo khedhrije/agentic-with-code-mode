@@ -105,16 +105,3 @@ func (s *Store) UpdateConversationModel(ctx context.Context, id uuid.UUID, model
 	}
 	return nil
 }
-
-// ConversationCost returns the accumulated LLM cost of a conversation
-// (sum over assistant messages).
-func (s *Store) ConversationCost(ctx context.Context, id uuid.UUID) (float64, error) {
-	var cost float64
-	err := s.DB.GetContext(ctx, &cost,
-		`SELECT coalesce(sum(cost_usd), 0) FROM app.messages
-		 WHERE conversation_id = $1 AND role = 'assistant'`, id)
-	if err != nil {
-		return 0, wrapDB("conversation cost", err)
-	}
-	return cost, nil
-}

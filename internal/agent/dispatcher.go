@@ -158,6 +158,25 @@ func (a *Agent) DispatchCallback(ctx context.Context, token, executionID, jsName
 		} else {
 			state.dataInBytes.Add(int64(len(result)))
 			a.audit(ctx, state, seq, entry, args, len(result), time.Since(start), status, approvalID, "")
+			// Facturation : recherche et lecture web sont metered par
+			// requête réussie.
+			var price float64
+			var kind, unit string
+			quantity := 1.0
+			if jsName == "web.search" {
+				price, kind, unit = a.deps.Config.Pricing.WebSearchPerRequest, store.UsageWebSearch, "requests"
+			} else {
+				price, kind, unit = a.deps.Config.Pricing.WebFetchPerRequest, store.UsageWebFetch, "requests"
+			}
+			convID := state.conv.ID
+			dbCtx, cancel := detached(ctx, 3*time.Second)
+			if err := a.deps.Store.RecordUsage(dbCtx, &store.UsageEvent{
+				Kind: kind, ConversationID: &convID, Model: "deepseek",
+				Quantity: quantity, Unit: unit, CostUSD: price,
+			}); err != nil {
+				a.deps.Log.Warn().Err(err).Msg("record web usage failed")
+			}
+			cancel()
 		}
 	default:
 		tr, err := a.deps.MCP.CallTool(ctx, entry.Server, entry.Tool, args)

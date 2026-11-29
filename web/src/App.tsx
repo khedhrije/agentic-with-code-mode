@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, NavLink, Navigate, Route, Routes } from "react-router-dom";
 import { AdminPage } from "./pages/AdminPage";
+import { ProfilePage } from "./pages/ProfilePage";
 import { ChatPage } from "./pages/ChatPage";
 
 const queryClient = new QueryClient({
@@ -26,6 +27,7 @@ export function App() {
               <Route path="/chat" element={<ChatPage />} />
               <Route path="/chat/:conversationId" element={<ChatPage />} />
               <Route path="/admin" element={<AdminPage />} />
+              <Route path="/profile" element={<ProfilePage />} />
               <Route path="*" element={<Navigate to="/chat" replace />} />
             </Routes>
           </div>
@@ -53,6 +55,12 @@ function AppRail() {
               strokeLinecap="round"
               strokeLinejoin="round"
             />
+          </svg>
+        </RailLink>
+        <RailLink to="/profile" label="Profil">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" aria-hidden>
+            <circle cx="12" cy="8" r="4" />
+            <path d="M4 20c1.5-3.5 4.5-5 8-5s6.5 1.5 8 5" strokeLinecap="round" />
           </svg>
         </RailLink>
         <RailLink to="/admin" label="Administration">

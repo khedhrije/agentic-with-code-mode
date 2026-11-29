@@ -86,6 +86,8 @@ type Store interface {
 	// Egress domain policy for the http.request virtual tool.
 	EgressDomainAllowed(ctx context.Context, domain string) (bool, error)
 	TrustEgressDomain(ctx context.Context, domain string) error
+	// Consumption registry: every metered service records here.
+	RecordUsage(ctx context.Context, e *store.UsageEvent) error
 	ListMessages(ctx context.Context, conversationID uuid.UUID, limit, offset int) ([]store.Message, int, error)
 	CreateExecution(ctx context.Context, e *store.Execution) error
 	FinishExecution(ctx context.Context, o *store.ExecutionOutcome) error

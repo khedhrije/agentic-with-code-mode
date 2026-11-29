@@ -25,6 +25,7 @@ import (
 type memStore struct {
 	mu            sync.Mutex
 	egressDomains []string
+	usage         []store.UsageEvent
 	msgs          []store.Message
 	execs         map[uuid.UUID]*store.Execution
 	calls         []store.ToolCallAudit
@@ -98,6 +99,13 @@ func (m *memStore) TrustEgressDomain(_ context.Context, domain string) error {
 	m.mu.Lock()
 	defer m.mu.Unlock()
 	m.egressDomains = append(m.egressDomains, domain)
+	return nil
+}
+
+func (m *memStore) RecordUsage(_ context.Context, e *store.UsageEvent) error {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.usage = append(m.usage, *e)
 	return nil
 }
 

@@ -252,7 +252,7 @@ export function ChatPage() {
             <MessageList conversationId={conversationId} localMessages={displayed} live={turn.live} />
 
             <div className="conv-bottom">
-              <Composer busy={turn.busy} onSend={handleSend} onStop={turn.cancel} autoRead={autoRead} setAutoRead={setAutoReadPersisted} voiceMode={voiceMode} setVoiceMode={setVoiceModePersisted} />
+              <Composer busy={turn.busy} onSend={handleSend} onStop={turn.cancel} autoRead={autoRead} setAutoRead={setAutoReadPersisted} voiceMode={voiceMode} setVoiceMode={setVoiceModePersisted} conversationId={conversationId} />
             </div>
           </div>
         )}
@@ -273,6 +273,7 @@ function Composer({
   setAutoRead,
   voiceMode,
   setVoiceMode,
+  conversationId,
 }: {
   busy: boolean;
   onSend: (content: string, modelId?: string) => void;
@@ -281,6 +282,7 @@ function Composer({
   setAutoRead: (v: boolean) => void;
   voiceMode: boolean;
   setVoiceMode: (v: boolean) => void;
+  conversationId: string | undefined;
 }) {
   const [value, setValue] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
@@ -296,7 +298,7 @@ function Composer({
     } else {
       setValue((v) => (v === "" ? text : v + " " + text));
     }
-  });
+  }, conversationId);
 
   // Sélection du modèle : mémorisée globalement, persiste entre
   // conversations. Repli : modèle par défaut de l'administration.
@@ -406,7 +408,10 @@ export interface DictationState {
 /** Enregistrement + transcription (MediaRecorder converti en WAV 16
  *  bits mono). Le texte reconnu va au callback ; les erreurs restent
  *  locales à l'état. */
-function useDictation(onTranscribed: (text: string) => void): DictationState {
+function useDictation(
+  onTranscribed: (text: string) => void,
+  conversationId?: string,
+): DictationState {
   const [state, setState] = useState<"idle" | "recording" | "transcribing">("idle");
   const [error, setError] = useState<string | null>(null);
   const recorderRef = useRef<MediaRecorder | null>(null);
@@ -445,7 +450,7 @@ function useDictation(onTranscribed: (text: string) => void): DictationState {
         chunksRef.current = [];
         setState("transcribing");
         try {
-          const result = await transcribeAudio(recorded);
+          const result = await transcribeAudio(recorded, conversationId);
           if (result.text.trim() !== "") callbackRef.current(result.text.trim());
         } catch (e) {
           setError(e instanceof Error ? e.message : "transcription échouée");

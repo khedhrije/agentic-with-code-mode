@@ -28,10 +28,21 @@ type Config struct {
 	Guard    GuardConfig    `mapstructure:"guard"`
 	Approval ApprovalConfig `mapstructure:"approval"`
 	Domain   DomainConfig   `mapstructure:"domain"`
+	Pricing  PricingConfig  `mapstructure:"pricing"`
 
 	// MCPProfile selects which demo server a cmd/mcp-server instance hosts
 	// ("crm" or "billing"). Only read by cmd/mcp-server.
 	MCPProfile string `mapstructure:"mcp_profile"`
+}
+
+// PricingConfig carries the metered-service prices (USD). Defaults
+// follow the published limited-time DeepSeek prices; override per
+// deployment without touching the accounting code.
+type PricingConfig struct {
+	WebSearchPerRequest float64 `mapstructure:"web_search_per_request"`
+	WebFetchPerRequest  float64 `mapstructure:"web_fetch_per_request"`
+	TTSPer10kChars      float64 `mapstructure:"tts_per_10k_chars"`
+	ASRPerHour          float64 `mapstructure:"asr_per_hour"`
 }
 
 // DomainConfig overrides the business policy (persona, perimeter,
@@ -149,6 +160,12 @@ func setDefaults(v *viper.Viper) {
 
 	v.SetDefault("mcp.servers", []MCPServerConfig{})
 	v.SetDefault("mcp_profile", "crm")
+
+	// Tarifs des services metered (prix publiés, promo 50 % en cours).
+	v.SetDefault("pricing.web_search_per_request", 0.00075)
+	v.SetDefault("pricing.web_fetch_per_request", 0.00075)
+	v.SetDefault("pricing.tts_per_10k_chars", 0.225)
+	v.SetDefault("pricing.asr_per_hour", 0.058)
 
 	// Domaine métier : vide = politique par défaut du package domain.
 	v.SetDefault("domain.scope", "")

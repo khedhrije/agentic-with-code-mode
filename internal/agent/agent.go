@@ -188,6 +188,21 @@ func (a *Agent) Run(ctx context.Context, conv *store.Conversation, userContent s
 		if completion.Model != "" {
 			lastModel = completion.Model
 		}
+		// Registre de consommation : chaque completion compte, y compris
+		// les itérations intermédiaires (aucun trou entre tours).
+		convID := conv.ID
+		dbCtx, cancel := detached(ctx, 3*time.Second)
+		if err := a.deps.Store.RecordUsage(dbCtx, &store.UsageEvent{
+			Kind:           store.UsageLLM,
+			ConversationID: &convID,
+			Model:          completion.Model,
+			Quantity:       float64(completion.Usage.PromptTokens + completion.Usage.CompletionTokens),
+			Unit:           "tokens",
+			CostUSD:        completion.CostUSD,
+		}); err != nil {
+			a.deps.Log.Warn().Err(err).Msg("record llm usage failed")
+		}
+		cancel()
 
 		// Persist the assistant message (with its tool calls, if any).
 		am := &store.Message{
