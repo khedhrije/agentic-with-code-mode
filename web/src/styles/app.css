@@ -50,6 +50,18 @@
 
 .md-body > :last-child { margin-bottom: 0; }
 .md-body p { margin: 0 0 var(--space-3); }
+
+/* Images des réponses (captures, photos, résultats d'api) : bornées
+   au fil de conversation, coins arrondis, jamais en pleine taille. */
+.md-body img {
+  display: block;
+  max-width: 100%;
+  max-height: 360px;
+  margin: var(--space-2) 0 var(--space-3);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  object-fit: contain;
+}
 .md-body h1, .md-body h2, .md-body h3 {
   margin: var(--space-5) 0 var(--space-2);
   font-size: 15px;

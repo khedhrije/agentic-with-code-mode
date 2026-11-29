@@ -28,10 +28,18 @@ func (s *Server) handleVoiceTTS(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "voix non configurée : déclarez un fournisseur avec une clé"})
 		return
 	}
+	if settings, err := s.store.GetVoiceSettings(c.Request.Context()); err == nil && !settings.Enabled {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "le mode vocal est désactivé dans la configuration"})
+		return
+	}
 	var body ttsBody
 	if err := c.ShouldBindJSON(&body); err != nil {
 		badRequest(c, "invalid body: "+err.Error())
 		return
+	}
+	// La voix active vient des réglages ; celle du corps est ignorée.
+	if settings, err := s.store.GetVoiceSettings(c.Request.Context()); err == nil && settings.VoiceID != "" {
+		body.VoiceID = settings.VoiceID
 	}
 	body.Text = strings.TrimSpace(body.Text)
 	if body.Text == "" {
@@ -69,6 +77,10 @@ func (s *Server) handleVoiceASR(c *gin.Context) {
 		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "voix non configurée : déclarez un fournisseur avec une clé"})
 		return
 	}
+	if settings, err := s.store.GetVoiceSettings(c.Request.Context()); err == nil && !settings.Enabled {
+		c.JSON(http.StatusServiceUnavailable, gin.H{"error": "le mode vocal est désactivé dans la configuration"})
+		return
+	}
 	file, header, err := c.Request.FormFile("file")
 	if err != nil {
 		badRequest(c, "missing file field")
@@ -103,3 +115,39 @@ func (s *Server) handleVoiceASR(c *gin.Context) {
 func contextDeadline() error { return errDeadline }
 
 var errDeadline = errors.New("context deadline exceeded")
+
+// handleGetVoiceSettings is the public feed: the chat uses it to show
+// or hide the voice controls.
+func (s *Server) handleGetVoiceSettings(c *gin.Context) {
+	settings, err := s.store.GetVoiceSettings(c.Request.Context())
+	if err != nil {
+		internalError(c, s.log, err, "voice settings")
+		return
+	}
+	c.JSON(http.StatusOK, settings)
+}
+
+type voiceSettingsBody struct {
+	Enabled *bool   `json:"enabled"`
+	VoiceID *string `json:"voice_id"`
+}
+
+// handleUpdateVoiceSettings is the administration endpoint.
+func (s *Server) handleUpdateVoiceSettings(c *gin.Context) {
+	var body voiceSettingsBody
+	if err := c.ShouldBindJSON(&body); err != nil {
+		badRequest(c, "invalid body: "+err.Error())
+		return
+	}
+	if body.VoiceID != nil && *body.VoiceID != "" &&
+		*body.VoiceID != voice.VoiceStella && *body.VoiceID != voice.VoiceTide {
+		badRequest(c, "voice_id must be stella or tide")
+		return
+	}
+	settings, err := s.store.UpdateVoiceSettings(c.Request.Context(), body.Enabled, body.VoiceID)
+	if err != nil {
+		internalError(c, s.log, err, "update voice settings")
+		return
+	}
+	c.JSON(http.StatusOK, settings)
+}

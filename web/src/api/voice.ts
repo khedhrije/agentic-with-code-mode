@@ -2,7 +2,53 @@
 // micro). Les blobs audio sont joués localement, l'upload dicté est
 // converti en WAV 16 bits avant l'envoi.
 
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { apiUrl } from "./http";
+
+/** Réglages du mode vocal (activation, voix) — partagés admin/chat. */
+export interface VoiceSettings {
+  enabled: boolean;
+  voice_id: string;
+}
+
+const voiceKeys = { settings: ["voice", "settings"] as const };
+
+export function useVoiceSettings() {
+  return useQuery({
+    queryKey: voiceKeys.settings,
+    staleTime: 10_000,
+    queryFn: async (): Promise<VoiceSettings> =>
+      (
+        await fetch(apiUrl("/api/voice/settings")).then((r) => {
+          if (!r.ok) throw new Error("réglages vocaux indisponibles");
+          return r.json() as Promise<VoiceSettings>;
+        })
+      ),
+  });
+}
+
+export function useUpdateVoiceSettings() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async (body: { enabled?: boolean; voice_id?: string }) => {
+      const response = await fetch(apiUrl("/api/admin/voice"), {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(body),
+      });
+      if (!response.ok) {
+        let message = "mise à jour échouée";
+        try {
+          const data = await response.json();
+          if (typeof data.error === "string") message = data.error;
+        } catch { /* corps non JSON */ }
+        throw new Error(message);
+      }
+      return (await response.json()) as VoiceSettings;
+    },
+    onSuccess: () => void client.invalidateQueries({ queryKey: voiceKeys.settings }),
+  });
+}
 
 /** Synthétise un texte en audio (wav) et retourne l'URL d'objet. */
 export async function synthesizeSpeech(text: string, voiceId?: string): Promise<string> {

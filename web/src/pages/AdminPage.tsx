@@ -8,6 +8,7 @@ import {
   useUpdateModel,
   type LLMModel,
 } from "../api/admin";
+import { useUpdateVoiceSettings, useVoiceSettings } from "../api/voice";
 import { errorMessage } from "../api/http";
 import { Modal } from "../components/Modal";
 import { Select } from "../components/Select";
@@ -116,6 +117,9 @@ export function AdminPage() {
           </div>
         </div>
       </section>
+
+      {/* ── Mode vocal ───────────────────────────────────────────── */}
+      <VoiceSettingsPanel />
 
       {/* ── Modèles : liste + actions ────────────────────────────── */}
       <section className="cp-panel">
@@ -686,5 +690,80 @@ function ModelRowMenu({
         </div>
       )}
     </div>
+  );
+}
+
+
+/** Réglages du mode vocal : activation et voix de synthèse. */
+function VoiceSettingsPanel() {
+  const settings = useVoiceSettings();
+  const update = useUpdateVoiceSettings();
+  const [error, setError] = useState<string | null>(null);
+
+  const current = settings.data;
+
+  const run = (fn: () => Promise<unknown>) => {
+    setError(null);
+    fn().catch((e) => setError(e instanceof Error ? e.message : "erreur"));
+  };
+
+  return (
+    <section className="cp-panel">
+      <div className="cp-panel-head">
+        <h2 className="cp-panel-title">Mode vocal</h2>
+        <div className="cp-panel-actions">
+          <span className="cp-badge">{current?.enabled ? "activé" : "désactivé"}</span>
+        </div>
+      </div>
+      <div className="cp-panel-body">
+        {settings.isLoading && <p className="cp-msg-status">chargement…</p>}
+        {error !== null && (
+          <div className="cp-alert cp-alert-danger">
+            <p>{error}</p>
+          </div>
+        )}
+        {current !== undefined && (
+          <div className="cp-form">
+            <label
+              className={`cp-check${update.isPending ? " is-disabled" : ""}`}
+              style={{ alignSelf: "flex-start" }}
+            >
+              <input
+                className="cp-check-input"
+                type="checkbox"
+                checked={current.enabled}
+                disabled={update.isPending}
+                onChange={(e) => run(() => update.mutateAsync({ enabled: e.target.checked }))}
+              />
+              <span className="cp-check-box" aria-hidden>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4">
+                  <path d="m5 12 5 5 9-10" strokeLinecap="round" strokeLinejoin="round" />
+                </svg>
+              </span>
+              <span className="cp-check-label">
+                Activer le mode vocal (lecture des réponses, dictée au micro)
+              </span>
+            </label>
+            <label className="cp-form-field" style={{ maxWidth: 320 }}>
+              Voix de synthèse
+              <Select
+                ariaLabel="Voix de synthèse"
+                options={[
+                  { value: "stella", label: "Stella — voix féminine" },
+                  { value: "tide", label: "Tide — voix masculine" },
+                ]}
+                value={current.voice_id}
+                onChange={(voiceId) => run(() => update.mutateAsync({ voice_id: voiceId }))}
+                disabled={update.isPending}
+              />
+            </label>
+            <span className="cp-form-note">
+              Tarifs : synthèse $0,45 / 10 000 caractères · transcription $0,116 / heure
+              d'audio. Les identifiants viennent du fournisseur deepseek déclaré en code.
+            </span>
+          </div>
+        )}
+      </div>
+    </section>
   );
 }

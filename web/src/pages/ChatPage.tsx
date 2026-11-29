@@ -8,6 +8,7 @@ import {
 } from "../api/conversations";
 import { useLLMModels, type LLMModel } from "../api/admin";
 import { useConversationCost } from "../api/conversations";
+import { useVoiceSettings } from "../api/voice";
 import { synthesizeSpeech, transcribeAudio } from "../api/voice";
 import { ModelSelect } from "../components/ModelSelect";
 import type { DisplayMessage } from "../api/types";
@@ -32,6 +33,8 @@ export function ChatPage() {
       return false;
     }
   });
+  const voiceSettings = useVoiceSettings();
+  const voiceEnabled = voiceSettings.data?.enabled ?? true;
   const setVoiceModePersisted = (v: boolean) => {
     setVoiceMode(v);
     try {
@@ -86,6 +89,11 @@ export function ChatPage() {
     [deleteMutation, navigate],
   );
 
+  // Mode vocal coupé depuis l'admin : revenir au mode texte.
+  useEffect(() => {
+    if (!voiceEnabled) setVoiceMode(false);
+  }, [voiceEnabled]);
+
   // Lecteur partagé pour la lecture automatique : une seule voix à la
   // fois, l'URL est révoquée à chaque nouvelle lecture.
   const autoAudioRef = useRef<HTMLAudioElement | null>(null);
@@ -123,7 +131,7 @@ export function ChatPage() {
       const result = await turn.send(id, content, modelId);
       if (result === null) return;
       void queryClient.invalidateQueries({ queryKey: ["conversations"] });
-      if ((autoRead || voiceMode) && result.content.trim() !== "") {
+      if (voiceEnabled && (autoRead || voiceMode) && result.content.trim() !== "") {
         speakAuto(result.content);
       }
 
@@ -143,7 +151,7 @@ export function ChatPage() {
         ];
       });
     },
-    [conversationId, turn, autoRead, voiceMode, speakAuto],
+    [conversationId, turn, autoRead, voiceMode, voiceEnabled, speakAuto],
   );
 
   const displayed = useMemo(() => localMessages, [localMessages]);
@@ -277,6 +285,8 @@ function Composer({
   const [value, setValue] = useState("");
   const textareaRef = useRef<HTMLTextAreaElement | null>(null);
   const { data: modelsData } = useLLMModels();
+  const { data: voiceSettings } = useVoiceSettings();
+  const voiceEnabled = voiceSettings?.enabled ?? true;
   const models = modelsData?.models ?? [];
   const activeModel = modelsData?.active_model ?? null;
   // En mode vocal : la dictée remplace la saisie et envoie directement.
@@ -322,7 +332,7 @@ function Composer({
 
   return (
     <div className="cp-composer">
-      {voiceMode ? (
+      {voiceMode && voiceEnabled ? (
         <VoicePanel
           dictation={dictation}
           busy={busy}
@@ -349,11 +359,13 @@ function Composer({
         />
       )}
       <div className="cp-composer-bar">
-        <ModeToggle voiceMode={voiceMode} onChange={setVoiceMode} />
-        {!voiceMode && (
+        {voiceEnabled && <ModeToggle voiceMode={voiceMode} onChange={setVoiceMode} />}
+        {voiceEnabled && !voiceMode && (
           <DictationButton dictation={dictation} busy={busy} />
         )}
-        {!voiceMode && <AutoReadToggle enabled={autoRead} onToggle={setAutoRead} />}
+        {voiceEnabled && !voiceMode && (
+          <AutoReadToggle enabled={autoRead} onToggle={setAutoRead} />
+        )}
         <ModelSelect
           models={models}
           activeModel={activeModel}

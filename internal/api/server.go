@@ -95,6 +95,7 @@ func (s *Server) Router() *gin.Engine {
 			admin.PATCH("/llm/models/:id", s.handleUpdateModel)
 			admin.DELETE("/llm/models/:id", s.handleDeleteModel)
 			admin.POST("/llm/models/:id/activate", s.handleActivateModel)
+			admin.PATCH("/voice", s.handleUpdateVoiceSettings)
 		}
 	}
 
@@ -110,6 +111,7 @@ func (s *Server) Router() *gin.Engine {
 	// dictation uploads whole recordings — both outside the 30 s group.
 	voiceGroup := r.Group("/api/voice", s.requestTimeout(120*time.Second))
 	{
+		voiceGroup.GET("/settings", s.handleGetVoiceSettings)
 		voiceGroup.POST("/tts", s.handleVoiceTTS)
 		voiceGroup.POST("/asr", s.handleVoiceASR)
 	}
