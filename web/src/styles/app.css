@@ -262,3 +262,50 @@
 
 /* Grille de cartes auto-fluide (tokens Corpus). */
 .cp-grid-auto { display: grid; gap: var(--space-3); grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); }
+
+/* ── Page d'administration : colonne et cartes sur les tokens Corpus ── */
+.admin-scroll { padding: var(--space-6); }
+.admin-column {
+  max-width: 1080px;
+  margin: 0 auto;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-5);
+}
+.admin-hero h1 {
+  margin: 0;
+  font-size: 28px;
+  font-weight: 600;
+  line-height: 36px;
+  letter-spacing: -0.02em;
+}
+.admin-hero p {
+  margin: 4px 0 0;
+  font-size: 14px;
+  line-height: 20px;
+  color: var(--ink-muted);
+}
+.admin-card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+  padding: var(--space-4);
+  background: var(--surface-raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+}
+.admin-card-head {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.admin-card-title { font-size: 14px; font-weight: 600; line-height: 20px; }
+.admin-card-sub {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--ink-muted);
+}
+.admin-th-num, .admin-td-num { text-align: right; font-variant-numeric: tabular-nums; }
+.admin-td-strong { font-weight: 600; }
+.admin-td-muted { color: var(--ink-subtle); }

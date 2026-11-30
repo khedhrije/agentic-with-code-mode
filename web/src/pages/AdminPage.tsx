@@ -64,16 +64,19 @@ export function AdminPage() {
         <h1 className="cp-main-title">Administration</h1>
         <span className="cp-badge">{models.length} modèle{models.length > 1 ? "s" : ""}</span>
       </div>
-      <div className="cp-main-scroll" style={{ padding: "var(--space-6)" }}>
-      <div style={{ maxWidth: 1080, margin: "0 auto", display: "flex", flexDirection: "column", gap: "var(--space-5)" }}>
-      <p className="cp-form-note" style={{ margin: 0 }}>
-        Modèles IA groupés par fournisseur. Les modèles <strong>activés</strong> apparaissent
-        dans le sélecteur du chat (plusieurs à la fois) ; le modèle{" "}
-        <strong>par défaut</strong> est celui utilisé sans sélection.
-      </p>
+      <div className="cp-main-scroll admin-scroll">
+      <div className="admin-column">
+      <div className="cp-dash-hello admin-hero">
+        <h1>Administration des modèles</h1>
+        <p>
+          Modèles IA groupés par fournisseur. Les modèles <strong>activés</strong> apparaissent
+          dans le sélecteur du chat (plusieurs à la fois) ; le modèle{" "}
+          <strong>par défaut</strong> est celui utilisé sans sélection.
+        </p>
+      </div>
 
       {error && (
-        <div className="cp-alert cp-alert-danger" style={{ marginBottom: "var(--space-4)" }}>
+        <div className="cp-alert cp-alert-danger">
           <p>{error}</p>
         </div>
       )}
@@ -84,7 +87,7 @@ export function AdminPage() {
       )}
 
       {/* ── Fournisseurs (registre code, lecture seule) ──────────── */}
-      <section className="cp-panel" style={{ marginBottom: "var(--space-5)" }}>
+      <section className="cp-panel">
         <div className="cp-panel-head">
           <h2 className="cp-panel-title">Fournisseurs</h2>
           <span className="cp-badge">{providers.length}</span>
@@ -98,20 +101,16 @@ export function AdminPage() {
           )}
           <div className="cp-grid-auto">
             {providers.map((p) => (
-              <div key={p.name} className="cp-panel" style={{ padding: "var(--space-3)" }}>
-                <div style={{ display: "flex", alignItems: "center", gap: "var(--space-2)" }}>
-                  <span style={{ fontWeight: 600, fontSize: 14 }}>{p.name}</span>
+              <div key={p.name} className="admin-card">
+                <div className="admin-card-head">
+                  <span className="admin-card-title">{p.name}</span>
                   <span className="cp-badge">
                     {models.filter((m) => m.provider === p.name).length} modèle
                     {models.filter((m) => m.provider === p.name).length > 1 ? "s" : ""}
                   </span>
                 </div>
-                <div className="cp-td-mono" style={{ marginTop: 4 }}>
-                  {p.base_url}
-                </div>
-                <div className="cp-td-mono" style={{ marginTop: 2, opacity: 0.8 }}>
-                  clé {p.api_key_masked || "—"}
-                </div>
+                <span className="admin-card-sub">{p.base_url}</span>
+                <span className="admin-card-sub admin-td-muted">clé {p.api_key_masked || "—"}</span>
               </div>
             ))}
           </div>
@@ -146,39 +145,37 @@ export function AdminPage() {
           {models.length > 0 && (
             <div className="cp-table-wrap">
               <div className="cp-table-scroll">
-                <table className="cp-table" style={{ minWidth: 680 }}>
+                <table className="cp-table">
                   <thead>
                     <tr>
                       <th>Fournisseur</th>
                       <th>Modèle</th>
                       <th>Libellé</th>
-                      <th style={{ textAlign: "right" }}>Max jetons</th>
+                      <th className="admin-th-num">Max jetons</th>
                       <th>État</th>
                       <th>Prix /1M</th>
-                      <th style={{ width: 60, textAlign: "right" }} aria-label="actions" />
+                      <th className="admin-th-num" style={{ width: 60 }} aria-label="actions" />
                     </tr>
                   </thead>
                   <tbody>
                     {models.map((m) => (
                       <tr key={m.id}>
-                        <td style={{ fontWeight: 600 }}>{m.provider}</td>
+                        <td className="admin-td-strong">{m.provider}</td>
                         <td className="cp-td-mono">{m.model_id}</td>
                         <td>{m.label || "—"}</td>
-                        <td style={{ textAlign: "right", fontVariantNumeric: "tabular-nums" }}>
-                          {m.max_tokens.toLocaleString("fr-FR")}
-                        </td>
+                        <td className="admin-td-num">{m.max_tokens.toLocaleString("fr-FR")}</td>
                         <td>{stateBadge(m, activeModel)}</td>
-                        <td className="cp-td-mono" style={{ fontSize: 11 }}>
+                        <td className="cp-td-mono admin-card-sub">
                           {m.price_output > 0 || m.price_input_miss > 0 ? (
                             <>
                               in {m.price_input_miss} · out {m.price_output}
                               {m.price_input_hit > 0 && <> · hit {m.price_input_hit}</>}
                             </>
                           ) : (
-                            <span style={{ color: "var(--ink-subtle)" }}>—</span>
+                            <span className="admin-td-muted">—</span>
                           )}
                         </td>
-                        <td style={{ textAlign: "right" }}>
+                        <td className="admin-td-num">
                           <ModelRowMenu
                             model={m}
                             isDefault={m.id === activeModel}
@@ -254,7 +251,7 @@ export function AdminPage() {
             </>
           }
         >
-          <p style={{ margin: 0 }}>
+          <p className="cp-modal-desc" style={{ margin: 0 }}>
             Le modèle disparaîtra du sélecteur du chat. Les conversations passées ne sont pas
             affectées.
           </p>
