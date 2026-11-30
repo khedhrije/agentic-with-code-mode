@@ -188,8 +188,8 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("guard.model", "jev-latest")
 	v.SetDefault("guard.timeout", "10s")
 
-	v.SetDefault("agent.max_iterations", 12)
-	v.SetDefault("agent.max_code_attempts", 3)
+	v.SetDefault("agent.max_iterations", 20)
+	v.SetDefault("agent.max_code_attempts", 8)
 	v.SetDefault("agent.max_executions", 6)
 	v.SetDefault("agent.truncate_bytes", 16384)
 

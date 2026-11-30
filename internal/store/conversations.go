@@ -20,11 +20,12 @@ type Conversation struct {
 	Title        string     `db:"title" json:"title"`
 	Model        string     `db:"model" json:"model"`
 	AllowedTools StringList `db:"allowed_tools" json:"allowed_tools"`
+	Pinned       bool       `db:"pinned" json:"pinned"`
 	CreatedAt    time.Time  `db:"created_at" json:"created_at"`
 	UpdatedAt    time.Time  `db:"updated_at" json:"updated_at"`
 }
 
-const conversationCols = "id, title, model, allowed_tools, created_at, updated_at"
+const conversationCols = "id, title, model, allowed_tools, pinned, created_at, updated_at"
 
 // CreateConversation inserts a new conversation and returns it.
 func (s *Store) CreateConversation(ctx context.Context, title, model string, allowed []string) (*Conversation, error) {
@@ -56,7 +57,7 @@ func (s *Store) ListConversations(ctx context.Context, limit, offset int) ([]Con
 	var cs []Conversation
 	err := s.DB.SelectContext(ctx, &cs,
 		`SELECT `+conversationCols+` FROM app.conversations
-		 ORDER BY updated_at DESC LIMIT $1 OFFSET $2`, limit, offset)
+		 ORDER BY pinned DESC, updated_at DESC LIMIT $1 OFFSET $2`, limit, offset)
 	if err != nil {
 		return nil, 0, wrapDB("list conversations", err)
 	}
@@ -72,6 +73,16 @@ func (s *Store) GetConversation(ctx context.Context, id uuid.UUID) (*Conversatio
 		return nil, wrapDB("get conversation", err)
 	}
 	return &c, nil
+}
+
+// SetConversationPinned pins or unpins a conversation.
+func (s *Store) SetConversationPinned(ctx context.Context, id uuid.UUID, pinned bool) error {
+	_, err := s.DB.ExecContext(ctx,
+		`UPDATE app.conversations SET pinned = $1 WHERE id = $2`, pinned, id)
+	if err != nil {
+		return wrapDB("set conversation pinned", err)
+	}
+	return nil
 }
 
 // DeleteConversation removes a conversation and its messages (cascade).

@@ -76,6 +76,18 @@ export function useCreateConversation() {
   });
 }
 
+export function usePinConversation() {
+  const client = useQueryClient();
+  return useMutation({
+    mutationFn: async ({ id, pinned }: { id: string; pinned: boolean }) =>
+      http<{ id: string; pinned: boolean }>(`/api/conversations/${encodeURIComponent(id)}`, {
+        method: "PATCH",
+        body: JSON.stringify({ pinned }),
+      }),
+    onSuccess: () => void client.invalidateQueries({ queryKey: conversationKeys.all }),
+  });
+}
+
 export function useDeleteConversation() {
   const client = useQueryClient();
   return useMutation({

@@ -81,6 +81,7 @@ func (s *Server) Router() *gin.Engine {
 			convs.POST("", s.handleCreateConversation)
 			convs.GET("", s.handleListConversations)
 			convs.GET("/:id", s.handleGetConversation)
+			convs.PATCH("/:id", s.handlePatchConversation)
 			convs.DELETE("/:id", s.handleDeleteConversation)
 			convs.GET("/:id/messages", s.handleListMessages)
 		}

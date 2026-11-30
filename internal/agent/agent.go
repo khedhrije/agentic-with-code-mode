@@ -157,7 +157,7 @@ func (a *Agent) Run(ctx context.Context, conv *store.Conversation, userContent s
 	if err != nil {
 		return err
 	}
-	messages := append([]llm.Message{{Role: llm.RoleSystem, Content: systemPrompt(a.deps.Policy)}}, history...)
+	messages := append([]llm.Message{{Role: llm.RoleSystem, Content: systemPrompt(a.deps.Policy, a.deps.Config.Agent.MaxCodeAttempts)}}, history...)
 
 	// 3. The model loop.
 	codeErrors := 0

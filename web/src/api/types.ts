@@ -9,6 +9,7 @@ export interface Conversation {
   title: string;
   model: string;
   allowed_tools: string[] | null;
+  pinned: boolean;
   created_at: string;
   updated_at: string;
 }

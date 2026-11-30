@@ -90,6 +90,30 @@ func (s *Server) handleGetConversation(c *gin.Context) {
 	c.JSON(http.StatusOK, gin.H{"conversation": conv, "cost_usd": cost})
 }
 
+// handlePatchConversation toggles the pinned state.
+func (s *Server) handlePatchConversation(c *gin.Context) {
+	id, ok := parseUUID(c, c.Param("id"))
+	if !ok {
+		return
+	}
+	var body struct {
+		Pinned *bool `json:"pinned"`
+	}
+	if err := c.ShouldBindJSON(&body); err != nil {
+		badRequest(c, "invalid body: "+err.Error())
+		return
+	}
+	if body.Pinned == nil {
+		badRequest(c, "pinned is required")
+		return
+	}
+	if err := s.store.SetConversationPinned(c.Request.Context(), id, *body.Pinned); err != nil {
+		internalError(c, s.log, err, "pin conversation")
+		return
+	}
+	c.JSON(http.StatusOK, gin.H{"id": id, "pinned": *body.Pinned})
+}
+
 func (s *Server) handleDeleteConversation(c *gin.Context) {
 	id, ok := parseUUID(c, c.Param("id"))
 	if !ok {

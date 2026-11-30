@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { useConversations } from "../api/conversations";
+import { useConversations, usePinConversation } from "../api/conversations";
 import { errorMessage } from "../api/http";
 
 interface ConversationListProps {
@@ -23,6 +23,8 @@ export function ConversationList({
   const [filter, setFilter] = useState("");
   const { data, fetchNextPage, hasNextPage, isFetchingNextPage, isLoading, isError, error } =
     useConversations();
+  const pinMutation = usePinConversation();
+  const pinningId = pinMutation.isPending ? pinMutation.variables?.id ?? null : null;
 
   const conversations = data?.items ?? [];
   const total = data?.total ?? 0;
@@ -101,7 +103,11 @@ export function ConversationList({
                 gap: "var(--space-2)",
                 padding: "var(--space-2)",
                 borderRadius: "var(--radius-md)",
-                background: selected ? "var(--accent-soft)" : "transparent",
+                background: selected
+                  ? "var(--accent-soft)"
+                  : conversation.pinned
+                    ? "var(--surface-sunken)"
+                    : "transparent",
                 color: selected ? "var(--accent)" : "var(--ink)",
                 cursor: "pointer",
               }}
@@ -125,6 +131,41 @@ export function ConversationList({
               >
                 {conversation.title !== "" ? conversation.title : "Conversation"}
               </span>
+              <button
+                type="button"
+                className="cp-btn cp-btn-ghost cp-btn-sm"
+                aria-label={conversation.pinned ? "Désépingler la conversation" : "Épingler la conversation"}
+                title={conversation.pinned ? "Désépingler" : "Épingler en haut"}
+                disabled={pinningId === conversation.id}
+                onClick={(e) => {
+                  e.stopPropagation();
+                  pinMutation.mutate({ id: conversation.id, pinned: !conversation.pinned });
+                }}
+                style={{
+                  height: 24,
+                  width: 24,
+                  padding: 0,
+                  flex: "none",
+                  ...(conversation.pinned ? { color: "var(--accent)" } : {}),
+                }}
+              >
+                {pinningId === conversation.id ? (
+                  <span className="cp-spinner" aria-hidden />
+                ) : (
+                  <svg
+                    viewBox="0 0 24 24"
+                    fill={conversation.pinned ? "currentColor" : "none"}
+                    stroke="currentColor"
+                    strokeWidth="1.6"
+                    aria-hidden
+                  >
+                    <path
+                      d="M9 4h6l-1 6 3.5 3.5H13v5l-1 1.5L11 18.5v-5H6.5L10 10 9 4Z"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                )}
+              </button>
               {deletingId === conversation.id ? (
                 <span className="cp-spinner" aria-hidden />
               ) : (
