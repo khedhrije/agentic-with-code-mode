@@ -394,8 +394,9 @@ func (a *Agent) handleExecute(ctx context.Context, conv *store.Conversation, am 
 			return payload
 		}
 
-		// Garde-fou 2b : arbitrage JEV du programme.
-		jevVerdict := a.deps.Guard.CheckCodeWithContext(ctx, userContent, args.Code, toolInfos, turnState, discoveryContext)
+		// Garde-fou 2b : arbitrage JEV du programme, avec la narration du
+		// modèle (l'étape en cours d'un workflow multi-étapes) en contexte.
+		jevVerdict := a.deps.Guard.CheckCodeFull(ctx, userContent, args.Code, toolInfos, turnState, discoveryContext, am.Content)
 		_ = emit.Emit(ctx, EventGuard, guardEventFrom(jevVerdict))
 
 		if jevVerdict.Decision == guard.DecisionBlock {
@@ -416,8 +417,13 @@ func (a *Agent) handleExecute(ctx context.Context, conv *store.Conversation, am 
 		if jevVerdict.Decision == guard.DecisionRetry {
 			*codeErrors++
 			msg := "Le programme doit être réécrit."
+			if len(jevVerdict.Reasons) > 0 {
+				// Donner au modèle la cause exacte pour qu'il adapte le
+				// programme plutôt qu'il n'abandonne l'étape.
+				msg = fmt.Sprintf("Le garde-fou demande de réécrire le programme (%s). Simplifie-le pour qu'il ne fasse que l'étape annoncée, sans données au-delà de la demande.", strings.Join(jevVerdict.Reasons, ", "))
+			}
 			if len(jevVerdict.Notices) > 0 {
-				msg = jevVerdict.Notices[0].Text
+				msg = msg + " " + jevVerdict.Notices[0].Text
 			}
 			runErr := &CodeError{Kind: "guardrail-retry", Message: msg}
 			payload := errorPayload(&CodeResult{Error: runErr}, a.attemptsLeft(codeErrors))

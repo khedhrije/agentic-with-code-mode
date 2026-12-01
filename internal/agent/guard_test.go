@@ -52,6 +52,10 @@ func (f *fakeGuard) CheckCode(_ context.Context, _ string, code string, tools []
 	return f.codeVerdict
 }
 
+func (f *fakeGuard) CheckCodeFull(_ context.Context, userMessage, code string, tools []guard.ToolInfo, turn *guard.TurnState, discoveryContext, assistantContext string) guard.Verdict {
+	return f.CheckCodeWithContext(context.Background(), userMessage, code, tools, turn, discoveryContext)
+}
+
 func (f *fakeGuard) CheckCodeWithContext(_ context.Context, _ string, code string, tools []guard.ToolInfo, turn *guard.TurnState, _ string) guard.Verdict {
 	return f.CheckCode(nil, "", code, tools, turn)
 }

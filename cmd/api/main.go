@@ -28,7 +28,6 @@ import (
 	"github.com/codemode/codemode/internal/mcpclient"
 	"github.com/codemode/codemode/internal/sandbox"
 	"github.com/codemode/codemode/internal/store"
-	"github.com/codemode/codemode/internal/voice"
 )
 
 func main() {
@@ -107,22 +106,17 @@ func run() error {
 		return llm.ActiveModel{}, fmt.Errorf("provider %q absent du registre", m.Provider)
 	})
 
-	// Outils vocaux (TTS/ASR) : les identifiants viennent du
-	// fournisseur deepseek du registre (repli : premier fournisseur).
-	voiceBase, voiceKey := "", ""
-	for _, p := range cfg.LLM.Providers {
-		if voiceBase == "" || p.Name == "deepseek" {
-			voiceBase, voiceKey = p.BaseURL, p.APIKey
-		}
-	}
-	voiceClient := voice.New(voiceBase, voiceKey)
-	if !voiceClient.Available() {
-		log.Warn().Msg("voice tools disabled: no provider with an API key")
-	}
-
 	// Acquisition de capacité : egress HTTP garanti + recherche web
 	// (adaptateurs derrière les outils virtuels http.request / web.*).
-	egressClient := egress.New(voiceBase, voiceKey)
+	// Identifiants du fournisseur deepseek du registre (repli :
+	// premier fournisseur).
+	providerBase, providerKey := "", ""
+	for _, p := range cfg.LLM.Providers {
+		if providerBase == "" || p.Name == "deepseek" {
+			providerBase, providerKey = p.BaseURL, p.APIKey
+		}
+	}
+	egressClient := egress.New(providerBase, providerKey)
 	webSearcher := egressClient
 
 	sbxLimits := sandboxLimits(cfg)
@@ -171,7 +165,7 @@ func run() error {
 		CallbackURL: cfg.Sandbox.CallbackURL,
 	})
 
-	srv := api.New(cfg, log, st, cat, ag, appr, voiceClient)
+	srv := api.New(cfg, log, st, cat, ag, appr)
 	srv.AddHealthCheck("mcp", manager)
 	srv.AddHealthCheck("sandbox", api.NewHTTPPinger(cfg.Sandbox.URL+"/healthz"))
 

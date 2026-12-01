@@ -69,7 +69,10 @@ func (s *Store) FinishExecution(ctx context.Context, o *ExecutionOutcome) error 
 	var kind, msg *string
 	var line *int
 	if o.Error != nil {
-		kind, msg = &o.Error.Kind, &o.Error.Message
+		// Les messages d'erreur peuvent transporter des octets issus du
+		// web ou d'un binaire : assainir avant la base (UTF-8 strict).
+		cleaned := SanitizeError(o.Error)
+		kind, msg = &cleaned.Kind, &cleaned.Message
 		if o.Error.Line > 0 {
 			line = &o.Error.Line
 		}

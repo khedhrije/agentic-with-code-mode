@@ -32,6 +32,10 @@ func (a *GuardServiceAdapter) CheckCodeWithContext(ctx context.Context, userMess
 	return a.Service.CheckCodeWithContext(ctx, userMessage, code, tools, turn, discoveryContext)
 }
 
+func (a *GuardServiceAdapter) CheckCodeFull(ctx context.Context, userMessage, code string, tools []guard.ToolInfo, turn *guard.TurnState, discoveryContext, assistantContext string) guard.Verdict {
+	return a.Service.CheckCodeFull(ctx, userMessage, code, tools, turn, discoveryContext, assistantContext)
+}
+
 func (a *GuardServiceAdapter) CheckResult(ctx context.Context, userMessage string, result json.RawMessage, turn *guard.TurnState) guard.Verdict {
 	return a.Service.CheckResult(ctx, userMessage, []byte(result), turn)
 }

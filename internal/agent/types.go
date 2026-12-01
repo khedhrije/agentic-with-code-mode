@@ -143,6 +143,7 @@ type GuardGate interface {
 	CheckRequest(ctx context.Context, userMessage string) guard.Verdict
 	CheckCode(ctx context.Context, userMessage, code string, tools []guard.ToolInfo, turn *guard.TurnState) guard.Verdict
 	CheckCodeWithContext(ctx context.Context, userMessage, code string, tools []guard.ToolInfo, turn *guard.TurnState, discoveryContext string) guard.Verdict
+	CheckCodeFull(ctx context.Context, userMessage, code string, tools []guard.ToolInfo, turn *guard.TurnState, discoveryContext, assistantContext string) guard.Verdict
 	CheckStatic(code string, tools map[string]guard.ToolInfo, turn *guard.TurnState) guard.Verdict
 	CheckResult(ctx context.Context, userMessage string, result json.RawMessage, turn *guard.TurnState) guard.Verdict
 	CheckToolCall(check *guard.ToolCallCheck, toolName string, isWrite bool, argsValid bool) guard.ToolCallResult

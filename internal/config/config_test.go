@@ -26,8 +26,8 @@ func TestDefaults(t *testing.T) {
 	if cfg.Sandbox.Limits.Compute != 30*time.Second {
 		t.Errorf("sandbox.limits.compute = %v, want 30s", cfg.Sandbox.Limits.Compute)
 	}
-	if cfg.Agent.MaxCodeAttempts != 3 {
-		t.Errorf("agent.max_code_attempts = %d, want 3", cfg.Agent.MaxCodeAttempts)
+	if cfg.Agent.MaxCodeAttempts != 8 {
+		t.Errorf("agent.max_code_attempts = %d, want 8", cfg.Agent.MaxCodeAttempts)
 	}
 	if cfg.Approval.TTL != 2*time.Minute {
 		t.Errorf("approval.ttl = %v, want 2m", cfg.Approval.TTL)

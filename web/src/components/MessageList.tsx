@@ -135,7 +135,7 @@ export function MessageList({ conversationId, localMessages, live }: MessageList
         )}
 
         {allMessages.map((message) => (
-          <MessageBubble key={message.id} message={message} conversationId={conversationId} />
+          <MessageBubble key={message.id} message={message} />
         ))}
         {live !== null && <StreamingAnswer live={live} />}
 

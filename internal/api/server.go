@@ -15,7 +15,6 @@ import (
 	"github.com/codemode/codemode/internal/catalog"
 	"github.com/codemode/codemode/internal/config"
 	"github.com/codemode/codemode/internal/store"
-	"github.com/codemode/codemode/internal/voice"
 )
 
 // Pinger is a readiness dependency (database, sandbox, ...).
@@ -31,7 +30,6 @@ type Server struct {
 	cat       *catalog.Catalog
 	agent     *agent.Agent
 	approvals *approval.Service
-	voice     *voice.Client
 	health    *healthChecker
 
 	// turns guards against two concurrent turns on the same conversation
@@ -41,8 +39,8 @@ type Server struct {
 
 // New builds the server. Readiness deps beyond the store are registered
 // with AddHealthCheck.
-func New(cfg *config.Config, log zerolog.Logger, st *store.Store, cat *catalog.Catalog, ag *agent.Agent, appr *approval.Service, vc *voice.Client) *Server {
-	s := &Server{cfg: cfg, log: log, store: st, cat: cat, agent: ag, approvals: appr, voice: vc}
+func New(cfg *config.Config, log zerolog.Logger, st *store.Store, cat *catalog.Catalog, ag *agent.Agent, appr *approval.Service) *Server {
+	s := &Server{cfg: cfg, log: log, store: st, cat: cat, agent: ag, approvals: appr}
 	s.health = newHealthChecker()
 	s.health.add("database", st)
 	return s
@@ -97,7 +95,6 @@ func (s *Server) Router() *gin.Engine {
 			admin.PATCH("/llm/models/:id", s.handleUpdateModel)
 			admin.DELETE("/llm/models/:id", s.handleDeleteModel)
 			admin.POST("/llm/models/:id/activate", s.handleActivateModel)
-			admin.PATCH("/voice", s.handleUpdateVoiceSettings)
 		}
 	}
 
@@ -107,15 +104,6 @@ func (s *Server) Router() *gin.Engine {
 	stream := r.Group("/api")
 	{
 		stream.POST("/conversations/:id/messages", s.handleMessageTurn)
-	}
-
-	// Voice endpoints: synthesis streams for as long as it synthesizes,
-	// dictation uploads whole recordings — both outside the 30 s group.
-	voiceGroup := r.Group("/api/voice", s.requestTimeout(120*time.Second))
-	{
-		voiceGroup.GET("/settings", s.handleGetVoiceSettings)
-		voiceGroup.POST("/tts", s.handleVoiceTTS)
-		voiceGroup.POST("/asr", s.handleVoiceASR)
 	}
 
 	// The sandbox RPC callback: authenticated by the one-shot execution
