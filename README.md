@@ -10,6 +10,12 @@ Anthropic [*Code execution with MCP*](https://www.anthropic.com/engineering/code
 et [gtoxlili/codemode-go](https://github.com/gtoxlili/codemode-go) (conception
 seule, aucune dépendance).
 
+## Documentation
+
+- `ARCHITECTURE.md` — hexagone, ports et adaptateurs, comment changer de métier
+- `internal/guard/README.md` — **référence du système de garde-fous** (contrat JEV, 5 portes, invariants) à lire pour tout agent IA intervenant sur les portes
+- `PROMPT_GARDE_FOUS.md` — plan d'origine des garde-fous (13 étapes)
+
 ## Stack
 
 Go (Gin, Viper, zerolog, sqlx + pgx, golang-migrate), PostgreSQL, MCP via le
